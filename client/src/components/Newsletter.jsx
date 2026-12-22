@@ -31,8 +31,15 @@ export default function Newsletter() {
     <NavBar />
     <main className="newsletter-page">
       <div className="newsletter-copy">
-        <h1>Slow Comics Newsletter</h1>
-        <p>Sign up for updates about our comics, upcoming projects and new releases.</p>
+        <h1>Get Our Newsletter</h1>
+        <p>Sign up for a weekly letter from Slow Comics where you will have access to:</p>
+        <ul className="newsletter-benefits">
+          <li>Exclusive artwork</li>
+          <li>Sneak previews for upcoming projects</li>
+          <li>Highlights of lesser-known Indie Comic creators</li>
+          <li>A short piece on the Slow Life Philosophy</li>
+        </ul>
+        <p>Be the first to know about anything on the horizon for Slow Comics and our fanbase of 350,000 and counting!</p>
         <form onSubmit={subscribe} className="newsletter-form">
           <div className="newsletter-input-row">
             <input id="newsletter-email" name="email" type="email" aria-label="Email address" autoComplete="email" placeholder="you@example.com" value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} />

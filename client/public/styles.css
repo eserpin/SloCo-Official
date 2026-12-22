@@ -1779,6 +1779,8 @@ html {
   gap: 48px;
 }
 .newsletter-copy h1 { color: #3e4421; margin-bottom: 20px; }
+.newsletter-benefits { margin: 16px 0; padding-left: 24px; }
+.newsletter-benefits li { margin-bottom: 8px; }
 .newsletter-form { display: grid; gap: 12px; margin-top: 28px; }
 .newsletter-input-row { display: flex; align-items: stretch; gap: 10px; }
 .newsletter-input-row input { flex: 1; min-width: 0; padding: 12px; font: inherit; border: 1px solid #777; border-radius: 5px; }
