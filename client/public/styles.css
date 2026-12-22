@@ -1768,3 +1768,24 @@ html {
 .download-option .checkout-button { margin-top: auto; display: inline-block; text-align: center; box-sizing: border-box; }
 .download-note { font-size: .9rem; line-height: 1.6; margin-top: 28px; }
 @media (max-width: 600px) { .download-options { grid-template-columns: 1fr; } .download-page { margin-top: 28px; padding: 0 18px; } }
+.newsletter-page {
+  max-width: 950px;
+  margin: 0 auto;
+  padding: 70px 28px;
+  min-height: 65vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 48px;
+}
+.newsletter-copy h1 { color: #3e4421; margin-bottom: 20px; }
+.newsletter-form { display: grid; gap: 12px; margin-top: 28px; }
+.newsletter-input-row { display: flex; align-items: stretch; gap: 10px; }
+.newsletter-input-row input { flex: 1; min-width: 0; padding: 12px; font: inherit; border: 1px solid #777; border-radius: 5px; }
+.newsletter-input-row .confirm-button { width: auto; margin: 0; }
+.newsletter-book { display: block; width: 100%; max-height: 420px; object-fit: contain; }
+@media (max-width: 700px) {
+  .newsletter-page { grid-template-columns: 1fr; gap: 28px; padding: 45px 20px; }
+  .newsletter-book { max-height: 300px; }
+  .newsletter-input-row { flex-direction: column; }
+}

@@ -11,6 +11,7 @@ import {ComicReader} from "./components/ComicReader";
 import {ReaderAuthenticate} from "./components/ReaderAuthenticate";
 import {ThankYou} from "./components/ThankYou";
 import DownloadPage from "./components/DownloadPage";
+import Newsletter from "./components/Newsletter";
 const App = () => {
   return (
     <CartProvider>
@@ -24,6 +25,7 @@ const App = () => {
           <Route path="/products" component={ProductList} />
           <Route path="/cart" component={Cart} />
           <Route exact path="/checkout/digital" render={() => <Checkout key="digital" digitalOnly />} />
+          <Route exact path="/newsletter" component={Newsletter} />
           <Route path="/checkout" render={() => <Checkout key="cart" />} />
           <Route path="/download/:token" component={DownloadPage} />
           <Route path="/read" component={ComicReader}/>

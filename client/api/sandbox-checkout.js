@@ -1,5 +1,5 @@
 // Same-origin relay for checkout testing while both Vercel previews stay protected.
-const endpoints = new Set(['shippingCalculation', 'createPaymentIntent', 'placeOrder', 'placeDigitalOrder']);
+const endpoints = new Set(['shippingCalculation', 'createPaymentIntent', 'placeOrder', 'placeDigitalOrder', 'newsletter']);
 
 module.exports = async function sandboxCheckout(req, res) {
   res.setHeader('Cache-Control', 'no-store');

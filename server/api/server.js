@@ -35,6 +35,7 @@ app.use('/api/images/', imagesRoutes);         // Images routes (with chapter pa
 app.use('/api/placeOrder', ordersRoutes);              // Place order route
 app.use('/api/shippingCalculation', shippingRoutes);   // Shipping calculation route
 app.use('/api/createPaymentIntent', createPaymentIntent); // Stripe payment setup route
+app.use('/api/newsletter', require('./routes/newsletter'));
 app.use('/api/request-otp', requestOtp);                // OTP request route
 app.use('/api/verify-otp', verifyOtp);                 // OTP verification route
 app.use('/api/placeDigitalOrder', placeDigitalOrder); // Digital Order Route

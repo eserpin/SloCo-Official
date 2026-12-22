@@ -22,6 +22,8 @@ const NavBar = () => {
 
       <ul className={`navLinks ${isOpen ? "open" : ""}`}>
         <li><Link to="/" onClick={closeNav}>Home</Link></li>
+        <li><Link to="/newsletter" onClick={closeNav}>Newsletter</Link></li>
+        <li><Link to="/products" onClick={closeNav}>Shop</Link></li>
         <li>
           <HashLink
             to="/#about"
@@ -32,7 +34,6 @@ const NavBar = () => {
             About Us
           </HashLink>
         </li>
-        <li><Link to="/products" onClick={closeNav}>Shop</Link></li>
         <li><a href="#contact" onClick={closeNav}>Contact Us</a></li>
         <li><Link to="/gallery" onClick={closeNav}>Gallery</Link></li>
         <li><Link to="/read" onClick={closeNav}>Read Online</Link></li>

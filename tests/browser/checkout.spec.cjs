@@ -62,6 +62,17 @@ for (const digital of [false, true]) {
     expect(submitted.newsletterOptIn).toBe(false);
   });
 }
+test('newsletter page submits explicit email signup and shows confirmation', async ({ page }) => {
+  await page.route('**/api/newsletter', route => {
+    expect(route.request().postDataJSON()).toEqual({ email: 'reader@example.com', optedIn: true });
+    return route.fulfill({ json: { message: 'Thanks for signing up! Check your inbox for the confirmation email.' } });
+  });
+  await page.goto('/newsletter');
+  await page.getByRole('textbox', { name: 'Email address' }).fill('reader@example.com');
+  await page.getByRole('button', { name: 'Subscribe', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Check your inbox');
+});
+
 test('product can be added to cart and quantity survives reload', async ({ page }) => {
   await page.goto('/buy/nandi-book');
   await page.getByRole('button', { name: 'Add to Cart', exact: true }).click();

@@ -21,7 +21,7 @@ const pool = { query: async (sql, values = []) => {
   return { rows: [] };
 } };
 require.cache[require.resolve('../config/db')] = { exports: pool };
-const { recordNewsletterConsent, retryPendingConsents } = require('./newsletter');
+const { recordNewsletterConsent, retryPendingConsents, subscribeNewsletter } = require('./newsletter');
 const originalFetch = global.fetch;
 const originalKey = process.env.KIT_API_KEY;
 test.beforeEach(() => {
@@ -58,4 +58,17 @@ test('preserves Kit unsubscribed state without a second activation request', asy
 test('database failures do not propagate into payment fulfillment', async () => {
   dbFail = true; await assert.doesNotReject(recordNewsletterConsent(consent));
   assert.equal(calls.length, 0);
+});
+test('newsletter landing page records consent and requests Kit double opt-in', async () => {
+  process.env.KIT_NEWSLETTER_FORM_ID = '1234';
+  try {
+    state = 'inactive';
+    assert.equal(await subscribeNewsletter('new@example.com'), true);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(JSON.parse(calls[0].body), { email_address: 'new@example.com', state: 'inactive' });
+    assert.equal(calls[1].url, 'https://api.kit.com/v4/forms/1234/subscribers/123');
+    const [saved] = records.values();
+    assert.equal(saved.source, 'website');
+    assert.equal(saved.status, 'synced');
+  } finally { delete process.env.KIT_NEWSLETTER_FORM_ID; }
 });
