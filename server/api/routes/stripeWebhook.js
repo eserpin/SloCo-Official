@@ -46,7 +46,7 @@ const notifyMissingOrder = async (paymentIntent) => {
 
   await notifyAdmin({
     subject: `Paid Stripe Order Missing #${transactionId}`,
-    text: `Stripe reported a successful payment, but no matching order was found in the database.\n\nPayment Intent: ${transactionId}\nFormat: ${metadata.format || 'Unknown'}\nCustomer: ${metadata.name || 'Unknown'}\nEmail: ${metadata.email || paymentIntent.receipt_email || 'Unknown'}\nItems: ${metadata.lineItems || 'Unknown'}\nShipping: $${metadata.shippingPrice || '0.00'}\nTotal charged: $${metadata.total || (paymentIntent.amount_received / 100).toFixed(2)}\n\nCheck Stripe and place or fulfill this order manually if needed.`,
+    text: `Stripe reported a successful payment, but no matching order was found in the database.\n\nPayment Intent: ${transactionId}\nFormat: ${metadata.format || 'Unknown'}${metadata.checkoutRegion === 'europe' ? '\nFulfillment: European order, manual DHL dispatch from Germany.' : ''}\nCustomer: ${metadata.name || 'Unknown'}\nEmail: ${metadata.email || paymentIntent.receipt_email || 'Unknown'}\nItems: ${metadata.lineItems || 'Unknown'}\nShipping: $${metadata.shippingPrice || '0.00'}\nTotal charged: $${metadata.total || (paymentIntent.amount_received / 100).toFixed(2)}\n\nCheck Stripe and place or fulfill this order manually if needed.`,
   });
 };
 

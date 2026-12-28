@@ -3,7 +3,7 @@ import { useJsApiLoader } from "@react-google-maps/api";
 import countryCodes from "../assets/countryCodes";
 
 const googleLibraries = ["places"];
-const countries = Object.entries(countryCodes);
+const countries = Object.entries({ ...countryCodes, 'Faroe Islands': 'FO', Guernsey: 'GG', Gibraltar: 'GI', 'Isle of Man': 'IM', Jersey: 'JE', Kosovo: 'XK' }).sort(([a], [b]) => a.localeCompare(b));
 const getCountryCode = (address) => countryCodes[address.country] || address.country || address.country_code || "US";
 const requiresRegion = (country) => ["US", "CA", "AU"].includes(country);
 const requiresPostcode = (country) => ["US", "CA", "AU", "GB"].includes(country);
@@ -51,7 +51,7 @@ const GoogleAddressSuggestions = ({ inputRef, onSelect, countryCode }) => {
   return null;
 };
 
-const AddressForm = ({ address, onChange, errors = {} }) => {
+const AddressForm = ({ address, onChange, errors = {}, allowedCountries }) => {
   const inputRef = useRef(null);
   const country = getCountryCode(address);
   const handleSelect = useCallback((place) => {
@@ -87,7 +87,7 @@ const AddressForm = ({ address, onChange, errors = {} }) => {
         <select id="shipping-country" name="country" value={country} autoComplete="shipping country" required
           onChange={(event) => onChange({ country: event.target.value, country_code: event.target.value })}
           aria-invalid={Boolean(errors.country)} aria-describedby={errors.country ? "shipping-country-error" : undefined}>
-          {countries.map(([name, code]) => <option key={code} value={code}>{name}</option>)}
+          {countries.filter(([, code]) => !allowedCountries || allowedCountries.includes(code)).map(([name, code]) => <option key={code} value={code}>{name}</option>)}
         </select>
         {errors.country && <span className="field-error" id="shipping-country-error">{errors.country}</span>}
       </label>

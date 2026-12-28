@@ -21,15 +21,19 @@ import { products } from '../assets/productInfo';
 import PrintShippingNotice from './PrintShippingNotice';
 import { DEFAULT_DIGITAL_PRICE, getDigitalAmountCents } from '../assets/digitalPricing';
 import DigitalPriceField from './DigitalPriceField';
+import { europeanCountries } from '../assets/europeanCountries';
 
 const stripePromise = loadStripe(process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY || "");
 const paypalClientId = process.env.REACT_APP_PAYPAL_CLIENT_ID || "";
 const PENDING_CHECKOUT_KEY = "slowComicsPendingCheckout";
 const DIGITAL_PENDING_CHECKOUT_KEY = 'slowComicsPendingDigitalCheckout';
-const getCheckoutStorageKey = () => window.location.pathname === '/checkout/digital' ? DIGITAL_PENDING_CHECKOUT_KEY : PENDING_CHECKOUT_KEY;
+const getCheckoutStorageKey = () => window.location.pathname === '/checkout/europe' ? 'slowComicsPendingEuropeanCheckout' : window.location.pathname === '/checkout/digital' ? DIGITAL_PENDING_CHECKOUT_KEY : PENDING_CHECKOUT_KEY;
 const bookProduct = products.find(product => product.id === 'nandi-book');
 const digitalCart = [{ id: bookProduct.id, name: bookProduct.name, price: Number(DEFAULT_DIGITAL_PRICE), type: bookProduct.type,
   quantity: 1, format: 'digital', requiresShipping: false, image: bookProduct.images[0].url }];
+const europeanCart = [{ id: bookProduct.id, name: bookProduct.name, price: 27, type: bookProduct.type,
+  quantity: 1, format: 'physical', requiresShipping: true, image: bookProduct.images[0].url }];
+const EUROPEAN_SHIPPING_PRICE = 10;
 const FULFILLED_PAYMENT_KEY = "slowComicsFulfilledPaymentIntent";
 const INTERNATIONAL_PHONE_REQUIRED_MESSAGE =
   "A phone number is required for international orders so we can complete customs declarations.";
@@ -97,6 +101,7 @@ const getOrderPayload = ({
   shippingPrice,
   total,
   transactionId,
+  europeanOnly,
 }) => ({
   name: address.name,
   email: address.email,
@@ -105,6 +110,7 @@ const getOrderPayload = ({
   total,
   shippingPrice: format === "physical" ? shippingPrice : 0,
   transactionId,
+  ...(europeanOnly && { checkoutRegion: 'europe' }),
   paymentProvider,
   orderNote: orderNote?.trim() || "",
   newsletterOptIn: newsletterOptIn === true,
@@ -177,6 +183,7 @@ const fulfillOrder = async (payload, format) => {
 const StripePaymentForm = ({
   onPaymentBusyChange,
   preserveCart = false,
+  europeanOnly = false,
   address,
   cart,
   currency,
@@ -234,6 +241,7 @@ const StripePaymentForm = ({
         shippingPrice,
         total,
         transactionId: paymentIntentId,
+        europeanOnly,
       });
 
       await fulfillOrder(payload, format);
@@ -252,7 +260,7 @@ const StripePaymentForm = ({
       );
       setSubmitting(false);
     }
-  }, [address, cart, clearCart, currency, format, history, isInternational, onOrderComplete, orderNote, newsletterOptIn, orderQuantities, preserveCart, shippingPrice, total]);
+  }, [address, cart, clearCart, currency, format, history, isInternational, onOrderComplete, orderNote, newsletterOptIn, orderQuantities, preserveCart, shippingPrice, total, europeanOnly]);
 
   useEffect(() => {
     const completeRedirectPayment = async () => {
@@ -366,6 +374,7 @@ const StripePaymentForm = ({
 export const PayPalPaymentSection = ({
   onPaymentBusyChange,
   preserveCart = false,
+  europeanOnly = false,
   address,
   cart,
   currency,
@@ -384,6 +393,11 @@ export const PayPalPaymentSection = ({
 
   const createOrder = (data, actions) => {
     onPaymentBusyChange?.(true);
+    if (europeanOnly) {
+      return axios.post(getApiUrl('api/europeanPayPal'), { address, currency, cartItems: getCartItemsForOrder(cart) })
+        .then(response => response.data.id)
+        .catch(error => { onPaymentBusyChange?.(false); throw error; });
+    }
     return actions.order.create({
       purchase_units: [
         {
@@ -427,6 +441,7 @@ export const PayPalPaymentSection = ({
         shippingPrice,
         total,
         transactionId,
+        europeanOnly,
       });
 
       await fulfillOrder(payload, format);
@@ -470,14 +485,14 @@ export const PayPalPaymentSection = ({
   );
 };
 
-export const Checkout = ({ digitalOnly = false }) => {
+export const Checkout = ({ digitalOnly = false, europeanOnly = false }) => {
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, []);
   const pendingCheckout = getPendingCheckout();
   const stripeReturnClientSecret = getStripeReturnClientSecret();
   const { cart: savedCart } = useCart();
-  const baseCart = digitalOnly ? digitalCart : savedCart;
+  const baseCart = europeanOnly ? europeanCart : digitalOnly ? digitalCart : savedCart;
   const isDigitalCheckout = baseCart.length > 0 && baseCart.every(item => item.format === 'digital' && !item.requiresShipping);
   const [digitalPrice, setDigitalPrice] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('amount');
@@ -501,12 +516,12 @@ export const Checkout = ({ digitalOnly = false }) => {
     city: "",
     state: "",
     zip: "",
-    country: "US",
-    country_code: "US",
+    country: europeanOnly ? "DE" : "US",
+    country_code: europeanOnly ? "DE" : "US",
     phone: "",
   });
   const [newsletterOptIn, setNewsletterOptIn] = useState(pendingCheckout?.newsletterOptIn !== false);
-  const [orderNote, setOrderNote] = useState(pendingCheckout?.orderNote || "");
+  const [orderNote, setOrderNote] = useState(europeanOnly ? "" : pendingCheckout?.orderNote || "");
   const [shippingPrice, setShippingPrice] = useState(pendingCheckout?.shippingPrice ?? null);
   const [validatedShippingAddress, setValidatedShippingAddress] = useState(null);
   const [currency] = useState("USD");
@@ -529,6 +544,7 @@ export const Checkout = ({ digitalOnly = false }) => {
   );
   const cartShape = useMemo(() => getCartShape(cart), [cart]);
   const total = cartShape.format === "physical" ? subtotal + (shippingPrice || 0) : subtotal;
+  const summaryShippingPrice = europeanOnly ? EUROPEAN_SHIPPING_PRICE : shippingPrice;
   const countryCode = countryCodes[address.country] || address.country;
   const isInternational = countryCode !== "US";
   const hasRequiredInternationalPhone = !isInternational || Boolean(address.phone.trim());
@@ -611,6 +627,8 @@ export const Checkout = ({ digitalOnly = false }) => {
     if (!address.name.trim()) fieldErrors.name = "Enter your name.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.email.trim())) fieldErrors.email = "Enter a valid email address.";
     if (isInternational && !address.phone.trim()) fieldErrors.phone = INTERNATIONAL_PHONE_REQUIRED_MESSAGE;
+    if (europeanOnly && !europeanCountries.includes(countryCode)) fieldErrors.country = 'Choose a European destination.';
+    if (europeanOnly && !address.zip.trim()) fieldErrors.zip = 'Enter your postal code.';
     setAddressErrors(fieldErrors);
     if (Object.keys(fieldErrors).length) {
       window.requestAnimationFrame(() => checkoutFormRef.current?.querySelector('[aria-invalid="true"]')?.focus());
@@ -631,6 +649,7 @@ export const Checkout = ({ digitalOnly = false }) => {
         cartItems: getCartItemsForOrder(cart),
         ...cartShape,
         isInternational,
+        ...(europeanOnly && { checkoutRegion: 'europe' }),
       });
 
       // A quote for an older address must never enable payment for the edited address.
@@ -681,6 +700,7 @@ export const Checkout = ({ digitalOnly = false }) => {
         },
         orderQuantities: cartShape,
         orderNote,
+        ...(europeanOnly && { checkoutRegion: 'europe' }),
         cartItems: getCartItemsForOrder(cart),
       });
 
@@ -698,7 +718,7 @@ export const Checkout = ({ digitalOnly = false }) => {
         setPaymentIntentLoading(false);
       }
     }
-  }, [address, canCreatePayment, cart, cartShape, currency, orderNote, shippingPrice, subtotal, total]);
+  }, [address, canCreatePayment, cart, cartShape, currency, orderNote, shippingPrice, subtotal, total, europeanOnly]);
 
   useEffect(() => {
     if (stripeReturnClientSecret || !canCreatePayment || clientSecret || paymentIntentLoading || failedPaymentIntentKey === paymentIntentKey) return;
@@ -722,11 +742,12 @@ export const Checkout = ({ digitalOnly = false }) => {
     <div>
       <NavBar />
       <div className="checkout-container">
-        <h1 className="title">{digitalOnly ? 'Digital checkout' : 'Checkout'}</h1>
+        <h1 className="title">{europeanOnly ? 'EU/UK Checkout' : digitalOnly ? 'Digital checkout' : 'Checkout'}</h1>
+        {europeanOnly && <p className="digital-purchase-note">We do 1-book orders to Europe with a flat $10 USD shipping rate. Tracking is unavailable, but we are happy to issue refunds if the book does not arrive.</p>}
         {digitalOnly && <p className="digital-purchase-note">Your download link will be emailed after payment. {savedCart.length > 0 && 'Items in your shopping cart are purchased separately and will stay in your cart.'}</p>}
 
         <div className="checkout-layout">
-        <CheckoutSummary cart={cart} subtotal={subtotal} shippingPrice={shippingPrice} requiresShipping={cartShape.format === "physical"} amountPending={isDigitalCheckout && digitalAmountCents === null} />
+        <CheckoutSummary cart={cart} subtotal={subtotal} shippingPrice={summaryShippingPrice} requiresShipping={cartShape.format === "physical"} amountPending={isDigitalCheckout && digitalAmountCents === null} />
         <div className="checkout-main">
 
         <form id="checkout-details" ref={checkoutFormRef} onSubmit={calculateShipping} noValidate>
@@ -791,10 +812,10 @@ export const Checkout = ({ digitalOnly = false }) => {
         </div>
 
         {cartShape.format === "physical" && (
-          <AddressForm address={address} onChange={handleAddressChange} errors={addressErrors} />
+          <AddressForm address={address} onChange={handleAddressChange} errors={addressErrors} allowedCountries={europeanOnly ? europeanCountries : undefined} />
         )}
 
-        <div className="address-form">
+        {!europeanOnly && <div className="address-form">
           <label>
             Order Notes
             <span className="field-description">
@@ -808,7 +829,7 @@ export const Checkout = ({ digitalOnly = false }) => {
               rows="4"
             />
           </label>
-        </div>
+        </div>}
 
           <label className="newsletter-opt-in">
             <input type="checkbox" name="newsletterOptIn" checked={newsletterOptIn}
@@ -821,7 +842,7 @@ export const Checkout = ({ digitalOnly = false }) => {
           <>
             {cartShape.bookQuantity > 0 && cartShape.printQuantity > 0 && <PrintShippingNotice />}
             <button className="confirm-button" type="submit" form="checkout-details" disabled={loading}>
-              {loading ? "Calculating..." : "Calculate Shipping"}
+              {loading ? "Calculating..." : europeanOnly ? "Validate Address" : "Calculate Shipping"}
             </button>
 
             {shippingPrice !== null && (
@@ -894,7 +915,8 @@ export const Checkout = ({ digitalOnly = false }) => {
             >
               <StripePaymentForm
                 onPaymentBusyChange={setPaymentBusy}
-                preserveCart={digitalOnly}
+                preserveCart={digitalOnly || europeanOnly}
+                europeanOnly={europeanOnly}
                 address={address}
                 cart={cart}
                 currency={currency}
@@ -913,7 +935,8 @@ export const Checkout = ({ digitalOnly = false }) => {
               <PayPalScriptProvider options={{ "client-id": paypalClientId, currency }}>
                 <PayPalPaymentSection
                   onPaymentBusyChange={setPaymentBusy}
-                  preserveCart={digitalOnly}
+                  preserveCart={digitalOnly || europeanOnly}
+                  europeanOnly={europeanOnly}
                   address={address}
                   cart={cart}
                   currency={currency}

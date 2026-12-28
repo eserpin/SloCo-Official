@@ -25,6 +25,7 @@ const App = () => {
           <Route path="/products" component={ProductList} />
           <Route path="/cart" component={Cart} />
           <Route exact path="/checkout/digital" render={() => <Checkout key="digital" digitalOnly />} />
+          <Route exact path="/checkout/europe" render={() => <Checkout key="europe" europeanOnly />} />
           <Route exact path="/newsletter" component={Newsletter} />
           <Route path="/checkout" render={() => <Checkout key="cart" />} />
           <Route path="/download/:token" component={DownloadPage} />
