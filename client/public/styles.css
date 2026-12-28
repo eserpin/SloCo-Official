@@ -1517,6 +1517,31 @@ html {
   min-width: 0;
 }
 
+.shop-european-checkout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 24px;
+  padding: 16px;
+  background: white;
+  border: 1px solid var(--conch);
+  border-radius: 8px;
+}
+
+.shop-european-checkout p { margin: 0; }
+.shop-european-checkout .checkout-button {
+  flex-shrink: 0;
+  width: auto;
+  margin: 0;
+  padding: 15px 26px;
+  background-color: var(--woodland);
+  color: var(--wafer);
+  line-height: 1.4;
+}
+
 .product-section {
   scroll-margin-top: 24px;
   margin-bottom: 52px;
@@ -1647,6 +1672,16 @@ html {
   .shop-page {
     padding: 28px 16px;
   }
+
+  .shop-european-checkout {
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    text-align: center;
+  }
+
+  .shop-european-checkout p { text-wrap: balance; }
+  .shop-european-checkout p span { display: none; }
 
   .floating-cart-button {
     top: 82px;

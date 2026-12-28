@@ -9,6 +9,7 @@ let processingLocks, digitalOrder, digitalTokens, mailGate;
 let queries, messages, labels, status, invalidAddress, failLabel, existing, paymentRequests;
 let records, labelAttempts, shipmentRequests, transactionResults, existingComplete, failShipmentAt, noRates, failCustomerMail;
 let splitGermanAddress, shipmentPayloads;
+let europeanShipment, europeanPayPalCheckout;
 const shipmentColumns = ['order_id', 'payment_transaction_id', 'shippo_shipment_id', 'shippo_transaction_id', 'carrier', 'service', 'tracking_number', 'tracking_url', 'label_url', 'status', 'customer_tracking_email_sent_at', 'error_details'];
 const shipmentValues = (values) => Object.fromEntries(shipmentColumns.map((name, index) => [name,
   name === 'error_details' && typeof values[index] === 'string' ? JSON.parse(values[index]) : values[index]]));
@@ -19,6 +20,22 @@ const pool = { query: async (sql, values) => {
     processingLocks.add(values[0]); return { rows: [{ transaction_id: values[0] }] };
   }
   if (sql.includes('DELETE FROM order_processing_locks')) { processingLocks.delete(values[0]); return { rows: [] }; }
+  if (sql.includes('to_regclass')) return { rows: [{ checkout_table: europeanPayPalCheckout ? 'european_paypal_checkouts' : null }] };
+  if (sql.includes('INSERT INTO european_paypal_checkouts')) {
+    europeanPayPalCheckout = { transaction_id: values[0], shipping_address: JSON.parse(values[1]), address_hash: values[2] };
+    return { rows: [] };
+  }
+  if (sql.includes('FROM european_paypal_checkouts')) return { rows: europeanPayPalCheckout?.transaction_id === values[0] ? [europeanPayPalCheckout] : [] };
+  if (sql.includes('FROM european_shipments')) return { rows: europeanShipment ? [europeanShipment] : [] };
+  if (sql.includes('INSERT INTO european_shipments')) {
+    europeanShipment = { transaction_id: values[0], order_id: values[1], shipping_address: JSON.parse(values[3]) };
+    return { rows: [europeanShipment] };
+  }
+  if (sql.includes('UPDATE european_shipments')) {
+    const field = sql.match(/SET (\w+) = NOW/)[1];
+    europeanShipment[field] = new Date();
+    return { rows: [] };
+  }
   if (sql.includes('FROM digital_orders')) return { rows: digitalOrder ? [digitalOrder] : [] };
   if (sql.includes('INSERT INTO digital_orders')) { digitalOrder = { id: 2 }; return { rows: [digitalOrder] }; }
   if (sql.includes('INSERT INTO download_tokens')) { digitalTokens.push({ token: values[0] }); return { rows: [] }; }
@@ -42,6 +59,7 @@ const pool = { query: async (sql, values) => {
   if (sql.includes('RETURNING')) return { rows: [{ id: 1 }] };
   return { rows: [] };
 } };
+pool.connect = async () => ({ query: pool.query, release() {} });
 const rate = { objectId: 'rate_test', provider: 'USPS', amount: '8.00', servicelevel: { name: 'Ground' } };
 stub('../config/db', pool);
 stub('../services/newsletter', { recordNewsletterConsent: async (consent) => { newsletterCalls.push(consent); } });
@@ -54,7 +72,12 @@ stub('../config/stripe', () => ({ paymentIntents: {
   retrieve: async () => ({ status, amount_received: paymentReceivedCents, currency: paymentCurrency, metadata: paymentMetadata }),
   create: async (payload) => { paymentRequests.push(payload); return { client_secret: 'mock_secret' }; },
 } }));
-stub('../config/shippo', { addressFrom: { country: 'US' }, shippo: {
+stub('../config/shippo', { addressFrom: { country: 'US' }, validateInternationalAddress: async (address) => ({
+  ...(!address.state && { recommended_address: { address_line_1: address.street1, address_line_2: address.street2,
+    city_locality: address.city, state_province: address.city, postal_code: address.zip, country_code: address.country,
+    confidence_result: { code: 'postal_data_match' } } }),
+  analysis: { validation_result: { value: invalidAddress ? 'invalid' : address.state ? 'valid' : 'partially_valid' } },
+}), shippo: {
   addresses: { create: async (payload) => ({ ...payload, city: 'BROOKLYN', validationResults: { isValid: !invalidAddress },
     ...(splitGermanAddress ? { street1: 'Brandenburgische Straße', streetNo: '38', city: 'Berlin' } : {}) }) },
   shipments: { create: async (payload) => {
@@ -80,6 +103,7 @@ app.use('/shipping', require('./shipping'));
 app.use('/orders', require('./orders'));
 app.use('/digital', require('./placeDigitalOrder'));
 app.use('/payment', require('./createPaymentIntent'));
+app.use('/paypal', require('./europeanPayPal'));
 let server, base;
 test.before(async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_mock';
@@ -95,6 +119,7 @@ test.beforeEach(() => {
   queries = []; messages = []; labels = 0; status = 'succeeded'; invalidAddress = false; failLabel = false; existing = false; paymentRequests = [];
   records = []; labelAttempts = 0; shipmentRequests = 0; transactionResults = []; existingComplete = false; failShipmentAt = 0; noRates = false; failCustomerMail = false;
   splitGermanAddress = false; shipmentPayloads = [];
+  europeanShipment = null; europeanPayPalCheckout = null;
 });
 const address = { name: 'Test Reader', email: 'reader@example.com', street1: '123 Main St', city: 'Brooklyn', state: 'NY', zip: '11201', country: 'US' };
 const item = { id: 'nandi-book', name: 'Nandi', quantity: 1, price: 27, format: 'physical', requiresShipping: true };
@@ -104,10 +129,120 @@ const post = async (url, body) => {
   const response = await fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return { status: response.status, body: await response.json() };
 };
+
 test('shipping returns validated address and quote without buying labels', async () => {
   const response = await post('/shipping', { addressTo: address, bookQuantity: 1, otherPhysicalQuantity: 0, printQuantity: 0 });
   assert.equal(response.status, 200); assert.equal(typeof response.body.totalShipping, 'number');
   assert.equal(response.body.validatedAddress.city, 'BROOKLYN'); assert.equal(labels, 0);
+});
+
+test('European checkout validates UK shipping, uses fixed total and records one manual shipment without buying labels', async () => {
+  const destination = { ...address, country: 'GB', street1: '10 High Street', city: 'London', state: '', zip: 'SW1A 1AA', phone: '020 7923 1234' };
+  const data = { ...order(), checkoutRegion: 'europe', address: destination, format: 'physical', total: 37, shippingPrice: 10 };
+  const quote = await post('/shipping', { ...data, addressTo: destination });
+  assert.equal(quote.status, 200);
+  assert.equal(quote.body.totalShipping, 10);
+  assert.equal(quote.body.validatedAddress.state, 'London');
+  assert.equal(shipmentRequests, 0);
+  const setup = await post('/payment', { ...data, address: quote.body.validatedAddress });
+  assert.equal(setup.status, 200);
+  assert.equal(paymentRequests[0].amount, 3700);
+  paymentMetadata = paymentRequests[0].metadata;
+  paymentReceivedCents = 3700;
+  const result = await post('/orders', data);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.fulfillmentStatus, 'awaiting_dispatch');
+  assert.equal(europeanShipment.shipping_address.country, 'GB');
+  assert.equal(europeanShipment.shipping_address.phone, '+442079231234');
+  assert.equal(shipmentRequests, 0);
+  assert.equal(labelAttempts, 0);
+  assert.equal(messages.length, 2);
+  assert.match(messages.find(mail => mail.to === destination.email).text, /ship your order as soon as we can/);
+  assert.match(messages.find(mail => mail.to === destination.email).text, /Tracking is unavailable/);
+  assert.match(messages.find(mail => mail.to === destination.email).text, /happy to refund you/);
+  assert.doesNotMatch(messages.find(mail => mail.to === destination.email).text, /Germany|DHL/);
+  const admin = messages.find(mail => mail.to !== destination.email);
+  assert.match(admin.text, /^Order #pi_test\n\n1 Physical Copy\n\nManual fulfillment from Germany needed\n\nBook: \$27\.00 USD\nShipping: \$10\.00 USD\nTotal paid: \$37\.00 USD\n\nShipping information\n/);
+  assert.match(admin.text, /Phone: \+442079231234$/);
+  assert.doesNotMatch(admin.text, /For customs|Payment:|merchandise/);
+  assert.equal((await post('/orders', data)).status, 200);
+  assert.equal(messages.length, 2);
+  assert.equal(queries.filter(q => q.sql.includes('INSERT INTO european_shipments')).length, 1);
+});
+
+test('European checkout rejects unsupported destinations, quantities, personalization and payment amounts', async () => {
+  const destination = { ...address, phone: '+493012345678', country: 'DE' };
+  const data = { ...order(), checkoutRegion: 'europe', address: destination, format: 'physical', total: 37, shippingPrice: 10 };
+  for (const invalid of [
+    { address: { ...destination, country: 'US' } },
+    { cartItems: [{ ...item, quantity: 2 }] },
+    { orderNote: 'Please sign' }, { total: 27 }, { shippingPrice: 0 },
+  ]) assert.equal((await post('/payment', { ...data, ...invalid })).status, 400);
+  invalidAddress = true;
+  assert.equal((await post('/shipping', { ...data, addressTo: destination })).status, 400);
+  assert.equal(paymentRequests.length, 0);
+  assert.equal(labelAttempts, 0);
+});
+
+test('European checkout blocks invalid phones before quoting, accepting either payment, or saving a paid order', async () => {
+  const destination = { ...address, country: 'GB' };
+  const data = { ...order(), checkoutRegion: 'europe', format: 'physical', total: 37, shippingPrice: 10 };
+  paymentReceivedCents = 3700;
+  for (const phone of ['', '123', '+44 0000000000', 'call 020 7923 1234']) {
+    const details = { ...destination, phone };
+    paymentMetadata = { checkoutRegion: 'europe', lineItems: 'nandi-book:1', address: JSON.stringify(details) };
+    for (const [route, payload] of [['/shipping', { addressTo: details }], ['/payment', { address: details }],
+      ['/paypal', { address: details }], ['/orders', { address: details }]]) {
+      const result = await post(route, { ...data, ...payload });
+      assert.equal(result.status, 400);
+      assert.match(result.body.details || result.body.error, /valid phone number/);
+    }
+  }
+  assert.equal(paymentRequests.length, 0);
+  assert.equal(europeanPayPalCheckout, null);
+  assert.equal(europeanShipment, null);
+  assert.equal(messages.length, 0);
+});
+
+test('European PayPal checkout records a validated destination before capture and never buys a label', async () => {
+  const previousFetch = global.fetch;
+  const previousId = process.env.PAYPAL_CLIENT_ID;
+  const previousSecret = process.env.PAYPAL_CLIENT_SECRET;
+  process.env.PAYPAL_CLIENT_ID = 'test-client';
+  process.env.PAYPAL_CLIENT_SECRET = 'test-secret';
+  let providerOrder;
+  global.fetch = async (url, options) => {
+    if (!String(url).startsWith('https://api-m.')) return previousFetch(url, options);
+    if (url.endsWith('/v1/oauth2/token')) return { ok: true, json: async () => ({ access_token: 'mock_access' }) };
+    if (url.endsWith('/v2/checkout/orders')) {
+      providerOrder = JSON.parse(options.body);
+      return { ok: true, json: async () => ({ id: 'PAYPAL_EU' }) };
+    }
+    return { ok: true, json: async () => ({ status: 'COMPLETED', purchase_units: [{
+      custom_id: providerOrder.purchase_units[0].custom_id,
+      payments: { captures: [{ status: 'COMPLETED', amount: { currency_code: 'USD', value: '37.00' } }] },
+    }] }) };
+  };
+  try {
+    const destination = { ...address, country: 'DE', phone: '+493012345678' };
+    const data = { ...order(), checkoutRegion: 'europe', address: destination, format: 'physical',
+      total: 37, shippingPrice: 10, transactionId: 'PAYPAL_EU', paymentProvider: 'paypal' };
+    const checkout = await post('/paypal', data);
+    assert.equal(checkout.status, 200);
+    assert.equal(checkout.body.id, 'PAYPAL_EU');
+    assert.equal(providerOrder.purchase_units[0].amount.value, '37.00');
+    assert.ok(europeanPayPalCheckout);
+    const wrongCheckout = await post('/orders', { ...data, checkoutRegion: undefined });
+    assert.notEqual(wrongCheckout.status, 200);
+    invalidAddress = true; // No dependency on Shippo once the payment was set up.
+    assert.equal((await post('/orders', data)).status, 200);
+    assert.equal(europeanShipment.shipping_address.country, 'DE');
+    assert.equal(labelAttempts, 0);
+  } finally {
+    global.fetch = previousFetch;
+    if (previousId === undefined) delete process.env.PAYPAL_CLIENT_ID; else process.env.PAYPAL_CLIENT_ID = previousId;
+    if (previousSecret === undefined) delete process.env.PAYPAL_CLIENT_SECRET; else process.env.PAYPAL_CLIENT_SECRET = previousSecret;
+  }
 });
 
 for (const [id, choiceProductId, price, packageCount] of [

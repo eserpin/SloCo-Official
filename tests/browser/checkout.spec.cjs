@@ -36,6 +36,54 @@ async function mockPayments(page) {
   await page.route('**/api/createPaymentIntent', route => route.fulfill({ json: { clientSecret: 'pi_test_secret_mock' } }));
 }
 
+test('European checkout offers one book, eligible countries, fixed shipping and no personalization', async ({ page }) => {
+  await seed(page, [book], 8);
+  await mockPayments(page);
+  const destination = { ...address, street1: '10 High Street', city: 'London', state: '', zip: 'SW1A 1AA', country: 'GB', country_code: 'GB', phone: '+442079231234' };
+  let submitted;
+  await page.route('**/api/shippingCalculation', route => {
+    expect(route.request().postDataJSON()).toMatchObject({ checkoutRegion: 'europe', cartItems: [{ id: 'nandi-book', quantity: 1 }] });
+    return route.fulfill({ json: { totalShipping: 10, validatedAddress: destination } });
+  });
+  await page.route('**/api/placeOrder', route => { submitted = route.request().postDataJSON(); return route.fulfill({ json: {} }); });
+  await page.goto('/products');
+  await expect(page.locator('.navLinks li').nth(0)).toContainText('Home');
+  await expect(page.locator('.navLinks li').nth(1)).toContainText('Newsletter');
+  await expect(page.locator('.navLinks li').nth(2)).toContainText('Shop');
+  await expect(page.locator('a[href="/checkout/europe"]')).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.locator('a[href="/checkout/europe"]')).toHaveCount(0);
+  await page.goto('/buy/nandi-book');
+  await expect(page.locator('a[href="/checkout/europe"]')).toHaveCount(0);
+  await page.goto('/checkout/europe');
+  await expect(page).toHaveURL(/\/checkout\/europe$/);
+  await expect(page.getByRole('heading', { name: 'EU/UK Checkout' })).toBeVisible();
+  await expect(page.getByText('PLEASE READ BEFORE ORDERING:', { exact: true })).toBeVisible();
+  await expect(page.getByText(/orders are limited to one copy.*will not come with tracking information/)).toBeVisible();
+  await expect(page.getByText(/happy to issue refunds/)).toBeVisible();
+  const summary = page.locator('.checkout-summary:visible').first();
+  if (await summary.evaluate(element => element.tagName === 'DETAILS')) await summary.locator('summary').click();
+  await expect(summary).toContainText('$10.00');
+  await expect(summary).toContainText('$37.00');
+  await expect(page.getByRole('button', { name: 'Pay $37.00', exact: true })).toHaveCount(0);
+  await expect(page.locator('textarea[name="orderNote"]')).toHaveCount(0);
+  await expect(page.locator('#shipping-country option[value="US"]')).toHaveCount(0);
+  await expect(page.locator('#shipping-country')).toHaveValue('');
+  await page.getByLabel('Name', { exact: true }).fill(destination.name);
+  await page.getByLabel('Email', { exact: true }).fill(destination.email);
+  await page.locator('input[name="phone"]').fill(destination.phone);
+  await page.locator('#shipping-country').selectOption('GB');
+  await page.locator('#shipping-street1').fill(destination.street1);
+  await page.locator('#shipping-city').fill(destination.city);
+  await page.locator('#shipping-zip').fill(destination.zip);
+  await page.getByRole('button', { name: 'Validate Address' }).click();
+  await page.getByRole('button', { name: 'Pay $37.00', exact: true }).click();
+  await expect(page).toHaveURL(/\/thank-you$/);
+  expect(submitted).toMatchObject({ checkoutRegion: 'europe', total: 37, shippingPrice: 10, orderNote: '', newsletterOptIn: true });
+  expect(submitted.cartItems).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('slowComicsCart')))).toEqual([book]);
+});
+
 for (const digital of [false, true]) {
   test(`${digital ? 'digital' : 'physical'} newsletter defaults checked and preserves opt-out through retry and return`, async ({ page }) => {
     await seed(page, [book], 8); await mockPayments(page);

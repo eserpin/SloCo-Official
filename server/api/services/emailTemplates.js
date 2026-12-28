@@ -277,7 +277,34 @@ const buildAdminDigitalOrderEmail = ({ cartSummary, amountPaidCents, downloadLin
   };
 };
 
+const buildEuropeanOrderEmail = ({ address, transactionId, admin = false }) => {
+  const shipping = [address.name, address.street1, address.street2,
+    [address.zip, address.city, address.state].filter(Boolean).join(' '), address.country].filter(Boolean).join('\n');
+  const prices = 'Book: $27.00 USD\nShipping: $10.00 USD\nTotal paid: $37.00 USD';
+  const orderNumber = 'Order #' + transactionId;
+  if (admin) {
+    const fulfillment = 'Manual fulfillment from Germany needed';
+    const summary = ['1 Physical Copy', fulfillment, prices].join('\n\n');
+    const shippingInfo = [shipping, 'Email: ' + address.email, 'Phone: ' + address.phone].join('\n');
+    return {
+      text: [orderNumber, summary, 'Shipping information\n' + shippingInfo].join('\n\n'),
+      html: buildEmailShell({ title: orderNumber, preheader: fulfillment, body: `
+        <h1 style="color:#3e4421;font-size:28px;">${escapeHtml(orderNumber)}</h1>
+        <p>${renderAddressHtml(summary)}</p>
+        <h2 style="color:#3e4421;font-size:16px;">Shipping information</h2>
+        <p>${renderAddressHtml(shippingInfo)}</p>` }),
+    };
+  }
+  const intro = 'We will ship your order as soon as we can. Tracking is unavailable. If your copy does not arrive, please reply to this email and we will be happy to refund you. Please reach out with any questions.';
+  const summary = 'Nandi and the Castle in the Sea • 1 physical copy\n' + prices;
+  const text = [intro, orderNumber, summary, shipping].join('\n\n');
+  const title = 'Order confirmed!';
+  return { text, html: buildEmailShell({ title, preheader: intro, body:
+    '<h1 style="color:#3e4421;font-size:28px;">' + escapeHtml(title) + '</h1><p>' + renderAddressHtml(text) + '</p>' }) };
+};
+
 module.exports = {
+  buildEuropeanOrderEmail,
   buildDigitalOrderConfirmationEmail,
   buildAdminDigitalOrderEmail,
   buildAdminOrderEmail,

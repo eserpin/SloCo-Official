@@ -28,6 +28,8 @@ const {
 } = require('../services/emailTemplates');
 
 const router = express.Router();
+const placeEuropeanOrder = require('./europeanOrder');
+const { getEuropeanPayPalCheckout } = require('../services/europeanCheckout');
 
 const serializeError = (error) => ({
   name: error?.name,
@@ -55,10 +57,13 @@ const verifyPayment = async ({ transactionId, total, cartItems, shippingPrice, p
   }
 
   if (paymentProvider === 'paypal' || !transactionId.startsWith('pi_')) {
+    if (transactionId.startsWith('pi_')) throw new Error('Payment provider does not match transaction.');
+    if (await getEuropeanPayPalCheckout(pool, transactionId)) throw new Error('European payments must use the European checkout.');
     return { id: transactionId, paymentProvider: 'paypal' };
   }
 
   const paymentIntent = await getStripe().paymentIntents.retrieve(transactionId);
+  if (paymentIntent.metadata?.checkoutRegion === 'europe') throw new Error('European payments must use the European checkout.');
 
   if (paymentIntent.status !== 'succeeded') {
     throw new Error(`Payment has not succeeded. Current status: ${paymentIntent.status}`);
@@ -73,6 +78,7 @@ const verifyPayment = async ({ transactionId, total, cartItems, shippingPrice, p
 
 // Place Order Route
 router.post('/', async (req, res) => {
+  if (req.body.checkoutRegion === 'europe') return placeEuropeanOrder(req, res);
   const { name, email, total, transactionId, address, shippingPrice, paymentProvider, orderNote } = req.body;
   let details;
   try { details = getCartDetails(req.body.cartItems); }

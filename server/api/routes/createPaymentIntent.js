@@ -3,6 +3,7 @@ const getStripe = require('../config/stripe');
 const { getCartDetails, toCents } = require('../config/products');
 const pool = require('../config/db');
 const { ensureDigitalOrderAmounts } = require('../services/digitalOrderAmounts');
+const europe = require('../services/europeanCheckout');
 
 const router = express.Router();
 
@@ -24,6 +25,7 @@ router.post('/', async (req, res) => {
     cartItems,
     address,
     shippingPrice = 0,
+    orderNote,
   } = req.body;
 
   if (!name || !email || !cartItems?.length) {
@@ -39,6 +41,21 @@ router.post('/', async (req, res) => {
   }
 
   try {
+    if (req.body.checkoutRegion === europe.REGION) {
+      europe.checkCart(cartItems, currency);
+      if (format !== 'physical' || Number(shippingPrice) !== europe.SHIPPING || Number(req.body.total) !== europe.TOTAL || orderNote?.trim()) {
+        throw europe.badRequest('European checkout is $27 for one book plus $10 shipping.');
+      }
+      const destination = await europe.validateEuropeanAddress({ ...address, name, email });
+      await europe.ensureEuropeanShipments(pool);
+      const intent = await getStripe().paymentIntents.create({
+        amount: 3700, currency: 'usd', receipt_email: destination.email,
+        automatic_payment_methods: { enabled: true },
+        metadata: { checkoutRegion: europe.REGION, format: 'physical', name: destination.name, email: destination.email,
+          subtotal: '27.00', shippingPrice: '10.00', total: '37.00', lineItems: 'nandi-book:1', address: JSON.stringify(destination) },
+      });
+      return res.json({ clientSecret: intent.client_secret });
+    }
     const hasPhysicalItems = cartItems.some(item => item.requiresShipping || item.format === 'physical');
     const hasDigitalItems = cartItems.some(item => item.format === 'digital' || item.requiresShipping === false);
 
@@ -113,6 +130,7 @@ router.post('/', async (req, res) => {
       clientSecret: paymentIntent.client_secret,
     });
   } catch (error) {
+    if (error.statusCode === 400) return res.status(400).json({ error: error.message });
     console.error('Stripe PaymentIntent error:', error);
     if (error.type === 'StripeInvalidRequestError' && error.param === 'amount') {
       return res.status(400).json({ error: 'Our payment provider could not process this amount. Please choose another amount or contact us.' });

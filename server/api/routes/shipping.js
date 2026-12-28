@@ -9,9 +9,19 @@ const {
 
 const router = express.Router();
 const { getCartDetails } = require('../config/products');
+const europe = require('../services/europeanCheckout');
 
 router.post('/', async (req, res) => {
   const { addressTo } = req.body;
+  if (req.body.checkoutRegion === europe.REGION) {
+    try {
+      europe.checkCart(req.body.cartItems);
+      const validatedAddress = await europe.validateEuropeanAddress(addressTo);
+      return res.json({ totalShipping: europe.SHIPPING, validatedAddress, shipmentCount: 1 });
+    } catch (error) {
+      return res.status(error.statusCode || 502).json({ error: 'Address validation failed', details: error.statusCode === 400 ? error.message : 'Could not validate the address. Please try again.' });
+    }
+  }
   let quantities = req.body;
   if (req.body.cartItems) {
     try { quantities = getCartDetails(req.body.cartItems).quantities; }
