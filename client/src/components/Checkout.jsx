@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useHistory } from "react-router-dom";
+import { Link, useHistory } from "react-router-dom";
 import axios from "axios";
 import { loadStripe } from "@stripe/stripe-js";
 import {
@@ -516,8 +516,8 @@ export const Checkout = ({ digitalOnly = false, europeanOnly = false }) => {
     city: "",
     state: "",
     zip: "",
-    country: europeanOnly ? "DE" : "US",
-    country_code: europeanOnly ? "DE" : "US",
+    country: europeanOnly ? "" : "US",
+    country_code: europeanOnly ? "" : "US",
     phone: "",
   });
   const [newsletterOptIn, setNewsletterOptIn] = useState(pendingCheckout?.newsletterOptIn !== false);
@@ -547,12 +547,12 @@ export const Checkout = ({ digitalOnly = false, europeanOnly = false }) => {
   const summaryShippingPrice = europeanOnly ? EUROPEAN_SHIPPING_PRICE : shippingPrice;
   const countryCode = countryCodes[address.country] || address.country;
   const isInternational = countryCode !== "US";
-  const hasRequiredInternationalPhone = !isInternational || Boolean(address.phone.trim());
+  const requiresPhone = europeanOnly || isInternational;
   const canCreatePayment =
     cart.length > 0 &&
     address.name &&
     address.email &&
-    hasRequiredInternationalPhone &&
+    (!requiresPhone || Boolean(address.phone.trim())) &&
     !cartShape.hasMixedFulfillment &&
     (!isDigitalCheckout || digitalAmountCents !== null) &&
     (cartShape.format === "digital" || shippingPrice !== null);
@@ -626,7 +626,9 @@ export const Checkout = ({ digitalOnly = false, europeanOnly = false }) => {
     const fieldErrors = getAddressErrors(address);
     if (!address.name.trim()) fieldErrors.name = "Enter your name.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.email.trim())) fieldErrors.email = "Enter a valid email address.";
-    if (isInternational && !address.phone.trim()) fieldErrors.phone = INTERNATIONAL_PHONE_REQUIRED_MESSAGE;
+    if (requiresPhone && !address.phone.trim()) {
+      fieldErrors.phone = europeanOnly ? "Enter your phone number." : INTERNATIONAL_PHONE_REQUIRED_MESSAGE;
+    }
     if (europeanOnly && !europeanCountries.includes(countryCode)) fieldErrors.country = 'Choose a European destination.';
     if (europeanOnly && !address.zip.trim()) fieldErrors.zip = 'Enter your postal code.';
     setAddressErrors(fieldErrors);
@@ -743,7 +745,17 @@ export const Checkout = ({ digitalOnly = false, europeanOnly = false }) => {
       <NavBar />
       <div className="checkout-container">
         <h1 className="title">{europeanOnly ? 'EU/UK Checkout' : digitalOnly ? 'Digital checkout' : 'Checkout'}</h1>
-        {europeanOnly && <p className="digital-purchase-note">We do 1-book orders to Europe with a flat $10 USD shipping rate. Tracking is unavailable, but we are happy to issue refunds if the book does not arrive.</p>}
+        {europeanOnly && <>
+          <div className="digital-purchase-note">
+            <p><strong>PLEASE READ BEFORE ORDERING:</strong></p>
+            <p>We have set up a deal with a European distributor to give folks in the EU/UK more affordable shipping options.</p>
+            <p>If you order through this page, there is a flat, $10 USD shipping fee, and we will cover any extra cost.</p>
+            <p>However, orders are limited to one copy, are not able to be personalized, and will not come with tracking information (including tracking more than doubles the shipping cost).</p>
+            <p>If your package does not arrive, we are happy to issue refunds. This will work on an honor system, as there is no way for us to receive proof of failure of delivery.</p>
+            <p>If that sounds reasonable to you, please go ahead and order your copy here!</p>
+            <p>If you prefer to have your book personalized, or want to order other items / extra copies, you can order from our <Link to="/products">regular shop page</Link>, but it will cost international shipping prices.</p>
+          </div>
+        </>}
         {digitalOnly && <p className="digital-purchase-note">Your download link will be emailed after payment. {savedCart.length > 0 && 'Items in your shopping cart are purchased separately and will stay in your cart.'}</p>}
 
         <div className="checkout-layout">
@@ -794,7 +806,9 @@ export const Checkout = ({ digitalOnly = false, europeanOnly = false }) => {
           </label>
           {cartShape.format === "physical" && (
             <label>
-              <span id="checkout-phone-label">Phone Number <span className="phone-label-note">(needed for international orders)</span></span>
+              <span id="checkout-phone-label">
+                Phone Number{!europeanOnly && <> <span className="phone-label-note">(needed for international orders)</span></>}
+              </span>
               <input
                 type="tel"
                 name="phone"
@@ -804,7 +818,7 @@ export const Checkout = ({ digitalOnly = false, europeanOnly = false }) => {
                 aria-invalid={Boolean(addressErrors.phone)}
                 aria-labelledby="checkout-phone-label"
                 aria-describedby={addressErrors.phone ? "checkout-phone-error" : undefined}
-                required={isInternational}
+                required={requiresPhone}
               />
               {addressErrors.phone && <span className="field-error" id="checkout-phone-error">{addressErrors.phone}</span>}
             </label>

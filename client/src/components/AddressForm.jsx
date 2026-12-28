@@ -4,7 +4,7 @@ import countryCodes from "../assets/countryCodes";
 
 const googleLibraries = ["places"];
 const countries = Object.entries({ ...countryCodes, 'Faroe Islands': 'FO', Guernsey: 'GG', Gibraltar: 'GI', 'Isle of Man': 'IM', Jersey: 'JE', Kosovo: 'XK' }).sort(([a], [b]) => a.localeCompare(b));
-const getCountryCode = (address) => countryCodes[address.country] || address.country || address.country_code || "US";
+const getCountryCode = (address) => countryCodes[address.country] ?? address.country ?? address.country_code ?? "US";
 const requiresRegion = (country) => ["US", "CA", "AU"].includes(country);
 const requiresPostcode = (country) => ["US", "CA", "AU", "GB"].includes(country);
 
@@ -87,6 +87,7 @@ const AddressForm = ({ address, onChange, errors = {}, allowedCountries }) => {
         <select id="shipping-country" name="country" value={country} autoComplete="shipping country" required
           onChange={(event) => onChange({ country: event.target.value, country_code: event.target.value })}
           aria-invalid={Boolean(errors.country)} aria-describedby={errors.country ? "shipping-country-error" : undefined}>
+          {allowedCountries && <option value="" disabled>Select a country</option>}
           {countries.filter(([, code]) => !allowedCountries || allowedCountries.includes(code)).map(([name, code]) => <option key={code} value={code}>{name}</option>)}
         </select>
         {errors.country && <span className="field-error" id="shipping-country-error">{errors.country}</span>}
@@ -102,7 +103,7 @@ const AddressForm = ({ address, onChange, errors = {}, allowedCountries }) => {
       </div>
       {field("apartment", "Apartment (Optional)", "address-line2")}
       </div>
-      {process.env.REACT_APP_GOOGLE_MAPS_KEY && <GoogleAddressSuggestions inputRef={inputRef} onSelect={handleSelect} countryCode={country} />}
+      {process.env.REACT_APP_GOOGLE_MAPS_KEY && country && <GoogleAddressSuggestions inputRef={inputRef} onSelect={handleSelect} countryCode={country} />}
       <div className="address-location-row">
         {field("city", "City / Town", "address-level2", true)}
         {field("state", country === "US" ? "State" : "State / province", "address-level1", requiresRegion(country))}

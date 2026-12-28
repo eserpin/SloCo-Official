@@ -35,6 +35,9 @@ const ProductList = () => {
   const { cart, addToCart } = useCart();
   const [recentlyAddedId, setRecentlyAddedId] = React.useState(null);
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const showLocalEuropeanCheckout = process.env.REACT_APP_ENV === 'staging' &&
+    process.env.REACT_APP_LOCAL_EU_CHECKOUT_LINK === 'true' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
   const getMaxQuantity = (product) => getItemMaxQuantity({ ...product, format: 'physical' }, cart.filter(item => item.id !== product.id || item.format !== 'physical'));
   const getProductCartQuantity = (product) =>
@@ -97,6 +100,16 @@ const ProductList = () => {
         </aside>
 
         <div className="shop-sections">
+          {showLocalEuropeanCheckout && (
+            <div className="shop-european-checkout">
+              <p id="shop-european-checkout-description">
+                EU/UK CUSTOMERS <span aria-hidden="true">-&gt;</span>
+              </p>
+              <Link to="/checkout/europe" className="checkout-button" aria-describedby="shop-european-checkout-description">
+                EU Checkout
+              </Link>
+            </div>
+          )}
           {productSections.map((section) => {
             const sectionProducts = section.id === 'bundles' ? [...bundles].sort((a, b) => a.price - b.price).map(bundle => ({ ...bundle, type: 'Bundle', images: products[0].images })) : products.filter((product) =>
               section.types.includes(product.type)

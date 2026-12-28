@@ -58,8 +58,8 @@ test('European checkout offers one book, eligible countries, fixed shipping and 
   await page.goto('/checkout/europe');
   await expect(page).toHaveURL(/\/checkout\/europe$/);
   await expect(page.getByRole('heading', { name: 'EU/UK Checkout' })).toBeVisible();
-  await expect(page.getByText(/We do 1-book orders/)).toBeVisible();
-  await expect(page.getByText(/Tracking is unavailable/)).toBeVisible();
+  await expect(page.getByText('PLEASE READ BEFORE ORDERING:', { exact: true })).toBeVisible();
+  await expect(page.getByText(/orders are limited to one copy.*will not come with tracking information/)).toBeVisible();
   await expect(page.getByText(/happy to issue refunds/)).toBeVisible();
   const summary = page.locator('.checkout-summary:visible').first();
   if (await summary.evaluate(element => element.tagName === 'DETAILS')) await summary.locator('summary').click();
@@ -68,6 +68,7 @@ test('European checkout offers one book, eligible countries, fixed shipping and 
   await expect(page.getByRole('button', { name: 'Pay $37.00', exact: true })).toHaveCount(0);
   await expect(page.locator('textarea[name="orderNote"]')).toHaveCount(0);
   await expect(page.locator('#shipping-country option[value="US"]')).toHaveCount(0);
+  await expect(page.locator('#shipping-country')).toHaveValue('');
   await page.getByLabel('Name', { exact: true }).fill(destination.name);
   await page.getByLabel('Email', { exact: true }).fill(destination.email);
   await page.locator('input[name="phone"]').fill(destination.phone);
