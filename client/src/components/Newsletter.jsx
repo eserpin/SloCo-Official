@@ -2,9 +2,7 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import NavBar from './NavBar';
 import Footer from './Footer';
-import { products } from '../assets/productInfo';
-
-const book = products.find(product => product.id === 'nandi-book');
+import promo from '../images/Promo.jpg';
 
 export default function Newsletter() {
   const [email, setEmail] = useState('');
@@ -50,7 +48,7 @@ export default function Newsletter() {
           {error && <p role="alert" className="error">{error}</p>}
         </form>
       </div>
-      <img className="newsletter-book" src={book.images[0].url} alt={book.name} />
+      <img className="newsletter-book" src={promo} alt="Comic Book Preview" />
     </main>
     <Footer />
   </div>;
