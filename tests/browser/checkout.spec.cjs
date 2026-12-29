@@ -50,12 +50,13 @@ test('European checkout offers one book, eligible countries, fixed shipping and 
   await expect(page.locator('.navLinks li').nth(0)).toContainText('Home');
   await expect(page.locator('.navLinks li').nth(1)).toContainText('Newsletter');
   await expect(page.locator('.navLinks li').nth(2)).toContainText('Shop');
-  await expect(page.locator('a[href="/checkout/europe"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'EU Checkout', exact: true })).toBeVisible();
   await page.goto('/');
   await expect(page.locator('a[href="/checkout/europe"]')).toHaveCount(0);
   await page.goto('/buy/nandi-book');
   await expect(page.locator('a[href="/checkout/europe"]')).toHaveCount(0);
-  await page.goto('/checkout/europe');
+  await page.goto('/products');
+  await page.getByRole('link', { name: 'EU Checkout', exact: true }).click();
   await expect(page).toHaveURL(/\/checkout\/europe$/);
   await expect(page.getByRole('heading', { name: 'EU/UK Checkout' })).toBeVisible();
   await expect(page.getByText('PLEASE READ BEFORE ORDERING:', { exact: true })).toBeVisible();
